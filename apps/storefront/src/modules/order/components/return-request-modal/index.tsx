@@ -3,7 +3,8 @@
 import { Dialog, Transition } from "@headlessui/react"
 import { HttpTypes } from "@medusajs/types"
 import { XMark } from "@medusajs/icons"
-import { useState, Fragment } from "react"
+import { useState, useEffect, Fragment } from "react"
+import { retrieveCustomer, updateCustomer } from "@lib/data/customer"
 
 type ReturnRequestModalProps = {
   order: HttpTypes.StoreOrder
@@ -15,10 +16,29 @@ const ReturnRequestModal = ({ order, isOpen, close }: ReturnRequestModalProps) =
   const [selectedItems, setSelectedItems] = useState<Record<string, boolean>>({})
   const [reason, setReason] = useState("")
   const [bankAccount, setBankAccount] = useState("")
+  const [customerData, setCustomerData] = useState<HttpTypes.StoreCustomer | null>(null)
   const [evidenceUrl, setEvidenceUrl] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
+
+  useEffect(() => {
+    if (!isOpen) return
+    retrieveCustomer()
+      .then((cust) => {
+        if (cust) {
+          setCustomerData(cust)
+          const savedBank =
+            ((cust.metadata as Record<string, unknown>)?.bank_account as string) ||
+            ((order.metadata as Record<string, unknown>)?.bank_account as string) ||
+            ""
+          if (savedBank && !bankAccount) {
+            setBankAccount(savedBank)
+          }
+        }
+      })
+      .catch(() => {})
+  }, [isOpen])
 
   const paymentCollections = order.payment_collections ?? []
   const payments = paymentCollections.flatMap((pc) => pc.payments ?? pc.payment_sessions ?? [])
@@ -56,6 +76,19 @@ const ReturnRequestModal = ({ order, isOpen, close }: ReturnRequestModalProps) =
 
     setSubmitting(true)
     try {
+      // Otomatis simpan nomor rekening ke profil akun pelanggan agar retur berikutnya terisi otomatis
+      if (bankAccount.trim() && customerData) {
+        const existingBank = (customerData.metadata as Record<string, unknown>)?.bank_account as string
+        if (existingBank !== bankAccount.trim()) {
+          await updateCustomer({
+            metadata: {
+              ...(customerData.metadata || {}),
+              bank_account: bankAccount.trim(),
+            },
+          }).catch(() => {})
+        }
+      }
+
       const backendUrl = process.env.NEXT_PUBLIC_MEDUSA_BACKEND_URL || "http://localhost:9000"
       const publishableKey = process.env.NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY || ""
       const res = await fetch(`${backendUrl}/store/orders/${order.id}/return-request`, {

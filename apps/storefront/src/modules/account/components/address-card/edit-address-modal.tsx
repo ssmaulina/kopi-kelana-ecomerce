@@ -2,10 +2,11 @@
 
 import {
   deleteCustomerAddress,
+  setDefaultCustomerAddress,
   updateCustomerAddress,
 } from "@lib/data/customer"
 import useToggleState from "@lib/hooks/use-toggle-state"
-import { PencilSquare as Edit, Trash } from "@medusajs/icons"
+import { CheckCircleSolid, PencilSquare as Edit, Trash } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
 import CountrySelect from "@modules/checkout/components/country-select"
 import AddressDropdowns from "@modules/common/components/address-dropdowns"
@@ -28,8 +29,11 @@ const EditAddress: React.FC<EditAddressProps> = ({
   isActive = false,
 }) => {
   const [removing, setRemoving] = useState(false)
+  const [settingDefault, setSettingDefault] = useState(false)
   const [successState, setSuccessState] = useState(false)
   const { state, open, close: closeModal } = useToggleState(false)
+
+  const isDefault = Boolean(address.is_default_shipping)
 
   const [formState, formAction] = useActionState(updateCustomerAddress, {
     success: false,
@@ -60,24 +64,42 @@ const EditAddress: React.FC<EditAddressProps> = ({
     setRemoving(false)
   }
 
+  const handleSetDefault = async () => {
+    setSettingDefault(true)
+    await setDefaultCustomerAddress(address.id)
+    setSettingDefault(false)
+  }
+
   return (
     <>
       <div
         className={clx(
           "border rounded-rounded p-5 min-h-[220px] h-full w-full flex flex-col justify-between transition-colors",
           {
-            "border-gray-900": isActive,
+            "border-amber-900 bg-amber-50/30": isDefault,
+            "border-gray-900": isActive && !isDefault,
           }
         )}
         data-testid="address-container"
       >
         <div className="flex flex-col">
-          <Heading
-            className="text-left text-base-semi"
-            data-testid="address-name"
-          >
-            {address.first_name} {address.last_name}
-          </Heading>
+          <div className="flex items-start justify-between gap-2">
+            <Heading
+              className="text-left text-base-semi"
+              data-testid="address-name"
+            >
+              {address.first_name} {address.last_name}
+            </Heading>
+            {isDefault && (
+              <span
+                className="inline-flex items-center gap-1 rounded-full bg-amber-900 px-2.5 py-0.5 text-xs font-semibold text-white shrink-0"
+                data-testid="default-address-badge"
+              >
+                <CheckCircleSolid className="w-3.5 h-3.5" />
+                Alamat Utama
+              </span>
+            )}
+          </div>
           {address.company && (
             <Text
               className="txt-compact-small text-ui-fg-base"
@@ -100,23 +122,37 @@ const EditAddress: React.FC<EditAddressProps> = ({
             </span>
           </Text>
         </div>
-        <div className="flex items-center gap-x-4">
-          <button
-            className="text-small-regular text-ui-fg-base flex items-center gap-x-2"
-            onClick={open}
-            data-testid="address-edit-button"
-          >
-            <Edit />
-            Edit
-          </button>
-          <button
-            className="text-small-regular text-ui-fg-base flex items-center gap-x-2"
-            onClick={removeAddress}
-            data-testid="address-delete-button"
-          >
-            {removing ? <Spinner /> : <Trash />}
-            Remove
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-4">
+          <div className="flex items-center gap-x-4">
+            <button
+              className="text-small-regular text-ui-fg-base flex items-center gap-x-2"
+              onClick={open}
+              data-testid="address-edit-button"
+            >
+              <Edit />
+              Edit
+            </button>
+            <button
+              className="text-small-regular text-ui-fg-base flex items-center gap-x-2"
+              onClick={removeAddress}
+              data-testid="address-delete-button"
+            >
+              {removing ? <Spinner /> : <Trash />}
+              Remove
+            </button>
+          </div>
+
+          {!isDefault && (
+            <button
+              type="button"
+              onClick={handleSetDefault}
+              disabled={settingDefault}
+              className="text-xs font-semibold text-amber-900 hover:underline disabled:opacity-50"
+              data-testid="set-default-address-button"
+            >
+              {settingDefault ? "Menyimpan..." : "Jadikan Alamat Utama"}
+            </button>
+          )}
         </div>
       </div>
 
@@ -138,9 +174,8 @@ const EditAddress: React.FC<EditAddressProps> = ({
                   data-testid="first-name-input"
                 />
                 <Input
-                  label="Last name"
+                  label="Last name (opsional)"
                   name="last_name"
-                  required
                   autoComplete="family-name"
                   defaultValue={address.last_name || undefined}
                   data-testid="last-name-input"
@@ -189,6 +224,16 @@ const EditAddress: React.FC<EditAddressProps> = ({
                 defaultValue={address.phone || undefined}
                 data-testid="phone-input"
               />
+              <label className="flex items-center gap-2 mt-2 cursor-pointer select-none text-small-regular text-ui-fg-base">
+                <input
+                  type="checkbox"
+                  name="is_default_shipping"
+                  defaultChecked={isDefault}
+                  className="h-4 w-4 rounded border-ui-border-base accent-amber-900"
+                  data-testid="default-shipping-checkbox"
+                />
+                <span>Jadikan sebagai Alamat Utama</span>
+              </label>
             </div>
             {formState.error && (
               <div className="text-rose-500 text-small-regular py-2">

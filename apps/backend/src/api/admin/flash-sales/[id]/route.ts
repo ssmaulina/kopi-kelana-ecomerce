@@ -1,4 +1,5 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { deletePriceListsWorkflow } from "@medusajs/medusa/core-flows"
 import fs from "fs"
 import path from "path"
 
@@ -24,6 +25,13 @@ export async function DELETE(
     }
 
     let flashSales: any[] = JSON.parse(fs.readFileSync(filePath, "utf-8"))
+    const target = flashSales.find((f: any) => f.id === id)
+    if (target?.price_list_id) {
+      await deletePriceListsWorkflow(req.scope)
+        .run({ input: { ids: [target.price_list_id] } })
+        .catch(() => {})
+    }
+
     flashSales = flashSales.filter((f: any) => f.id !== id)
     fs.writeFileSync(filePath, JSON.stringify(flashSales, null, 2), "utf-8")
 

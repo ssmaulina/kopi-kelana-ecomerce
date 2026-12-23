@@ -1,13 +1,12 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk"
 import { Container, Heading, Button, Input, Textarea, toast } from "@medusajs/ui"
-import { useEffect, useState } from "react"
+import React, { useEffect, useState } from "react"
 
-type RibbonKey = "flash_sale" | "hot_sale" | "top_pick"
+type RibbonKey = "hot_sale" | "top_pick"
 type RibbonEntry = { label: string; product_ids: string[] }
 type AdminProduct = { id: string; title: string }
 
 const RIBBON_META: { key: RibbonKey; defaultLabel: string }[] = [
-  { key: "flash_sale", defaultLabel: "Flash Sale" },
   { key: "hot_sale", defaultLabel: "Hot Sale" },
   { key: "top_pick", defaultLabel: "Top Pick" },
 ]
@@ -35,7 +34,6 @@ const CmsSettingsPage = () => {
     whatsappMessage: "",
     whatsappEnabled: true,
     ribbons: {
-      flash_sale: { label: "Flash Sale", product_ids: [] as string[] },
       hot_sale: { label: "Hot Sale", product_ids: [] as string[] },
       top_pick: { label: "Top Pick", product_ids: [] as string[] },
     } as Record<RibbonKey, RibbonEntry>,
@@ -52,10 +50,6 @@ const CmsSettingsPage = () => {
           ...prev,
           ...data,
           ribbons: {
-            flash_sale: {
-              label: data.ribbons?.flash_sale?.label || "Flash Sale",
-              product_ids: data.ribbons?.flash_sale?.product_ids || [],
-            },
             hot_sale: {
               label: data.ribbons?.hot_sale?.label || "Hot Sale",
               product_ids: data.ribbons?.hot_sale?.product_ids || [],
@@ -76,7 +70,10 @@ const CmsSettingsPage = () => {
       })
       .catch((err) => console.error(err))
   }, [])
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
+  ) => {
     const { name, value } = e.target
     setForm((prev) => ({ ...prev, [name]: value }))
   }
@@ -89,7 +86,10 @@ const CmsSettingsPage = () => {
         : [...ids, productId]
       return {
         ...prev,
-        ribbons: { ...prev.ribbons, [key]: { ...prev.ribbons[key], product_ids: next } },
+        ribbons: {
+          ...prev.ribbons,
+          [key]: { ...prev.ribbons[key], product_ids: next },
+        },
       }
     })
   }
@@ -114,10 +114,10 @@ const CmsSettingsPage = () => {
           ],
         }),
       })
-      if (res.ok) toast.success("CMS settings saved successfully")
-      else toast.error("Failed to save CMS settings")
+      if (res.ok) toast.success("Pengaturan CMS berhasil disimpan")
+      else toast.error("Gagal menyimpan pengaturan CMS")
     } catch {
-      toast.error("Error saving CMS settings")
+      toast.error("Terjadi kesalahan saat menyimpan CMS")
     } finally {
       setLoading(false)
     }
@@ -128,30 +128,66 @@ const CmsSettingsPage = () => {
       <div className="pb-4">
         <Heading level="h1">Pengaturan CMS Dinamis</Heading>
         <p className="text-ui-fg-subtle text-small-regular mt-1">
-          Kelola hero banner, ribbon produk, footer, media sosial, kontak, dan WhatsApp.
+          Kelola hero banner, ribbon produk (Hot Sale &amp; Top Pick), footer, media sosial, kontak, dan WhatsApp.
         </p>
       </div>
       <form onSubmit={handleSubmit} className="pt-6 space-y-5">
         <div className="grid grid-cols-2 gap-4">
-          <Input name="heroTitle" value={form.heroTitle} onChange={handleChange} placeholder="Hero Title" />
-          <Input name="heroBadge" value={form.heroBadge} onChange={handleChange} placeholder="Hero Badge" />
+          <Input
+            name="heroTitle"
+            value={form.heroTitle}
+            onChange={handleChange}
+            placeholder="Hero Title"
+          />
+          <Input
+            name="heroBadge"
+            value={form.heroBadge}
+            onChange={handleChange}
+            placeholder="Hero Badge"
+          />
         </div>
-        <Textarea name="heroSubtitle" value={form.heroSubtitle} onChange={handleChange} placeholder="Hero Subtitle" />
+        <Textarea
+          name="heroSubtitle"
+          value={form.heroSubtitle}
+          onChange={handleChange}
+          placeholder="Hero Subtitle"
+        />
         <div className="grid grid-cols-2 gap-4">
-          <Input name="heroButtonText" value={form.heroButtonText} onChange={handleChange} placeholder="Hero Button Text" />
-          <Input name="heroButtonLink" value={form.heroButtonLink} onChange={handleChange} placeholder="Hero Button Link" />
+          <Input
+            name="heroButtonText"
+            value={form.heroButtonText}
+            onChange={handleChange}
+            placeholder="Hero Button Text"
+          />
+          <Input
+            name="heroButtonLink"
+            value={form.heroButtonLink}
+            onChange={handleChange}
+            placeholder="Hero Button Link"
+          />
         </div>
+
         <div className="pt-4 border-t space-y-3">
-          <Heading level="h2">Ribbon Produk (Flash Sale, Hot Sale, Top Pick)</Heading>
-          <div className="grid grid-cols-3 gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Heading level="h2">Ribbon Produk (Hot Sale &amp; Top Pick)</Heading>
+            <span className="text-xs text-ui-fg-subtle">
+              *Produk Flash Sale dikelola langsung melalui menu <strong>Flash Sale</strong> di sidebar.
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {RIBBON_META.map(({ key, defaultLabel }) => {
               const selected = form.ribbons[key].product_ids
               return (
-                <div key={key} className="rounded-lg border p-3 space-y-2">
-                  <div className="text-small font-semibold">{defaultLabel} ({selected.length})</div>
-                  <div className="max-h-44 overflow-y-auto space-y-1">
+                <div key={key} className="rounded-lg border p-4 space-y-2">
+                  <div className="text-small font-semibold">
+                    {defaultLabel} ({selected.length})
+                  </div>
+                  <div className="max-h-48 overflow-y-auto space-y-1.5">
                     {products.map((p) => (
-                      <label key={`${key}-${p.id}`} className="flex items-center gap-2 text-xs">
+                      <label
+                        key={`${key}-${p.id}`}
+                        className="flex items-center gap-2 text-xs cursor-pointer"
+                      >
                         <input
                           type="checkbox"
                           checked={selected.includes(p.id)}
@@ -166,20 +202,78 @@ const CmsSettingsPage = () => {
             })}
           </div>
         </div>
+
         <div className="grid grid-cols-2 gap-4 pt-4 border-t">
-          <Textarea name="footerDescription" value={form.footerDescription} onChange={handleChange} placeholder="Footer Description" />
-          <Input name="copyrightText" value={form.copyrightText} onChange={handleChange} placeholder="Copyright Text" />
-          <Input name="socialInstagram" value={form.socialInstagram} onChange={handleChange} placeholder="Instagram URL" />
-          <Input name="socialFacebook" value={form.socialFacebook} onChange={handleChange} placeholder="Facebook URL" />
-          <Input name="contactTitle" value={form.contactTitle} onChange={handleChange} placeholder="Contact Title" />
-          <Input name="contactEmail" value={form.contactEmail} onChange={handleChange} placeholder="Contact Email" />
-          <Input name="contactPhone" value={form.contactPhone} onChange={handleChange} placeholder="Contact Phone" />
-          <Input name="workingHours" value={form.workingHours} onChange={handleChange} placeholder="Working Hours" />
-          <Input name="whatsappNumber" value={form.whatsappNumber} onChange={handleChange} placeholder="WhatsApp Number" />
-          <Input name="whatsappMessage" value={form.whatsappMessage} onChange={handleChange} placeholder="WhatsApp Message" />
+          <Textarea
+            name="footerDescription"
+            value={form.footerDescription}
+            onChange={handleChange}
+            placeholder="Footer Description"
+          />
+          <Input
+            name="copyrightText"
+            value={form.copyrightText}
+            onChange={handleChange}
+            placeholder="Copyright Text"
+          />
+          <Input
+            name="socialInstagram"
+            value={form.socialInstagram}
+            onChange={handleChange}
+            placeholder="Instagram URL"
+          />
+          <Input
+            name="socialFacebook"
+            value={form.socialFacebook}
+            onChange={handleChange}
+            placeholder="Facebook URL"
+          />
+          <Input
+            name="contactTitle"
+            value={form.contactTitle}
+            onChange={handleChange}
+            placeholder="Contact Title"
+          />
+          <Input
+            name="contactEmail"
+            value={form.contactEmail}
+            onChange={handleChange}
+            placeholder="Contact Email"
+          />
+          <Input
+            name="contactPhone"
+            value={form.contactPhone}
+            onChange={handleChange}
+            placeholder="Contact Phone"
+          />
+          <Input
+            name="workingHours"
+            value={form.workingHours}
+            onChange={handleChange}
+            placeholder="Working Hours"
+          />
+          <Input
+            name="whatsappNumber"
+            value={form.whatsappNumber}
+            onChange={handleChange}
+            placeholder="WhatsApp Number"
+          />
+          <Input
+            name="whatsappMessage"
+            value={form.whatsappMessage}
+            onChange={handleChange}
+            placeholder="WhatsApp Message"
+          />
         </div>
-        <Textarea name="contactAddress" value={form.contactAddress} onChange={handleChange} placeholder="Contact Address" />
-        <Button type="submit" isLoading={loading}>Simpan Perubahan CMS</Button>
+        <Textarea
+          name="contactAddress"
+          value={form.contactAddress}
+          onChange={handleChange}
+          placeholder="Contact Address"
+        />
+        <Button type="submit" isLoading={loading}>
+          Simpan Perubahan CMS
+        </Button>
       </form>
     </Container>
   )

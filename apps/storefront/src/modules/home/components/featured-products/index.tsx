@@ -36,26 +36,26 @@ export default async function FeaturedProducts({
   region: HttpTypes.StoreRegion
 }) {
   const ribbons = await getCmsRibbons()
-  const groups = [
+
+  const sections = [
     {
-      label: ribbons.flash_sale?.label || "Flash Sale",
-      ids: ribbons.flash_sale?.product_ids || [],
-      badgeClass: "bg-red-600 text-white",
-    },
-    {
-      label: ribbons.hot_sale?.label || "Hot Sale",
+      key: "hot_sale",
+      eyebrow: "Paling Laris",
+      title: ribbons.hot_sale?.label || "Hot Sale",
       ids: ribbons.hot_sale?.product_ids || [],
       badgeClass: "bg-amber-600 text-white",
     },
     {
-      label: ribbons.top_pick?.label || "Top Pick",
+      key: "top_pick",
+      eyebrow: "Rekomendasi Roaster",
+      title: ribbons.top_pick?.label || "Top Pick",
       ids: ribbons.top_pick?.product_ids || [],
-      badgeClass: "bg-emerald-700 text-white",
+      badgeClass: "bg-kelana-olive text-white",
     },
-  ]
+  ].filter((sec) => sec.ids.length > 0)
 
-  const allSelectedIds = Array.from(new Set(groups.flatMap((g) => g.ids)))
-  let selectedProducts: HttpTypes.StoreProduct[] = []
+  const allSelectedIds = Array.from(new Set(sections.flatMap((s) => s.ids)))
+  const productsMap = new Map<string, HttpTypes.StoreProduct>()
 
   if (allSelectedIds.length > 0) {
     const {
@@ -68,59 +68,55 @@ export default async function FeaturedProducts({
         fields: "*variants.calculated_price",
       },
     })
-    selectedProducts = products || []
+    for (const p of products || []) {
+      productsMap.set(p.id, p)
+    }
   }
 
   return (
     <>
-      <li className="content-container py-5 space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          {groups.map((g) => (
-            <span
-              key={g.label}
-              className="rounded-full border border-ui-border-base bg-ui-bg-subtle px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-kelana-ink"
-            >
-              {g.label} ({g.ids.length})
-            </span>
-          ))}
-        </div>
+      {sections.map((section) => {
+        const sectionProducts = section.ids
+          .map((id) => productsMap.get(id))
+          .filter((p): p is HttpTypes.StoreProduct => Boolean(p))
 
-        {selectedProducts.length > 0 && (
-          <ul className="grid grid-cols-2 small:grid-cols-4 medium:grid-cols-5 gap-x-4 gap-y-6">
-            {selectedProducts.map((product) => {
-              const badges = groups.filter((g) => g.ids.includes(product.id))
-              return (
+        if (sectionProducts.length === 0) return null
+
+        return (
+          <li key={section.key} className="content-container py-8 border-b border-ui-border-base/60">
+            <div className="flex flex-col gap-1 mb-6">
+              <span className="text-xs font-semibold uppercase tracking-[0.25em] text-kelana-olive">
+                {section.eyebrow}
+              </span>
+              <h2 className="text-2xl small:text-3xl font-bold text-kelana-ink">
+                {section.title}
+              </h2>
+            </div>
+
+            <ul className="grid grid-cols-2 small:grid-cols-4 gap-x-5 gap-y-8">
+              {sectionProducts.map((product) => (
                 <li
-                  key={product.id}
+                  key={`${section.key}-${product.id}`}
                   className="relative [&_[class*='left-']]:hidden"
                 >
-                  {badges.length > 0 && (
-                    <div className="pointer-events-none absolute right-2 top-2 z-20 flex flex-col items-end gap-1">
-                      {badges.map((b) => (
-                        <span
-                          key={b.label}
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider shadow ${b.badgeClass}`}
-                        >
-                          {b.label}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                  <div className="pointer-events-none absolute right-2.5 top-2.5 z-20">
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider shadow-sm ${section.badgeClass}`}
+                    >
+                      {section.title}
+                    </span>
+                  </div>
                   <ProductPreview product={product} region={region} isFeatured />
                 </li>
-              )
-            })}
-          </ul>
-        )}
-      </li>
+              ))}
+            </ul>
+          </li>
+        )
+      })}
 
       {(Array.isArray(collections) ? collections : []).map((collection) => (
         <li key={collection.id}>
-          <ProductRail
-            collection={collection}
-            region={region}
-            ribbons={ribbons}
-          />
+          <ProductRail collection={collection} region={region} />
         </li>
       ))}
     </>

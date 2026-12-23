@@ -9,9 +9,10 @@ import { HttpTypes } from "@medusajs/types"
 
 type PaymentDetailsProps = {
   order: HttpTypes.StoreOrder
+  isPaid?: boolean
 }
 
-const PaymentDetails = ({ order }: PaymentDetailsProps) => {
+const PaymentDetails = ({ order, isPaid: isPaidProp }: PaymentDetailsProps) => {
   const [returnRequests, setReturnRequests] = useState<Record<string, unknown>[]>([])
   const [hasReturnRequest, setHasReturnRequest] = useState(false)
 
@@ -83,8 +84,19 @@ const PaymentDetails = ({ order }: PaymentDetailsProps) => {
     ?.find((p: any) => p.provider_id?.startsWith("pp_xendit") || p === (order.payment_collections as any)?.[0]?.payments?.[0]) || (order.payment_collections as any)?.[0]?.payments?.[0] || { provider_id: "pp_xendit_xendit", amount: order.total }
   const info = payment ? paymentInfoMap[payment.provider_id] : undefined
 
+    const paymentCollections = (order.payment_collections as any[] | undefined) || []
+  const isCollectionCompleted = paymentCollections.some(
+    (pc: any) =>
+      (pc.status || "").toLowerCase() === "completed" ||
+      (pc.status || "").toLowerCase() === "authorized"
+  )
+
   const paymentStatus = payment?.status || (payment?.data as any)?.status || order.payment_status
-  const isPaid =
+    const isPaid =
+    Boolean(isPaidProp) ||
+    Boolean(payment?.captured_at) ||
+    Boolean(payment?.authorized_at) ||
+    isCollectionCompleted ||
     paymentStatus === "captured" ||
     paymentStatus === "paid" ||
     (paymentStatus as string)?.toLowerCase() === "captured" ||
@@ -125,7 +137,6 @@ const PaymentDetails = ({ order }: PaymentDetailsProps) => {
     order.metadata?.xendit_payment_status === "PAID" ||
     isPaid
 
-  const paymentCollections = (order.payment_collections as any[] | undefined) || []
   const hasCapturedOrAuthorizedSession = paymentCollections.some((pc: any) => {
     const sessions = [...(pc.payment_sessions || []), ...(pc.payments || [])]
     return sessions.some((s: any) => {

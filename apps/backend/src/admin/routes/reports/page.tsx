@@ -1,6 +1,6 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk"
 import { Container, Heading, Button, Input, toast } from "@medusajs/ui"
-import { useEffect, useState } from "react"
+import React, { useEffect, useState } from "react"
 
 type ReportData = {
   summary: {
@@ -64,6 +64,11 @@ const ReportsPage = () => {
   const [data, setData] = useState<ReportData | null>(null)
   const [loading, setLoading] = useState(false)
 
+  // State filter stok inventaris
+  const [stockFilter, setStockFilter] = useState<"all" | "safe" | "low" | "out">("all")
+  const [lowStockLimit, setLowStockLimit] = useState<number>(15)
+  const [inventorySearch, setInventorySearch] = useState("")
+
   const fetchReport = async () => {
     setLoading(true)
     try {
@@ -87,6 +92,33 @@ const ReportsPage = () => {
     fetchReport()
   }, [])
 
+  const enrichedInventory = (data?.inventory || []).map((item) => {
+    const qty = Number(item.available_stock) || 0
+    const stockStatus: "safe" | "low" | "out" =
+      qty <= 0 ? "out" : qty <= lowStockLimit ? "low" : "safe"
+    return { ...item, qty, stockStatus }
+  })
+
+  const filteredInventory = enrichedInventory.filter((item) => {
+    if (stockFilter !== "all" && item.stockStatus !== stockFilter) return false
+    if (inventorySearch.trim()) {
+      const q = inventorySearch.toLowerCase()
+      return (
+        (item.product || "").toLowerCase().includes(q) ||
+        (item.variant || "").toLowerCase().includes(q) ||
+        (item.sku || "").toLowerCase().includes(q)
+      )
+    }
+    return true
+  })
+
+  const inventoryCounts = {
+    all: enrichedInventory.length,
+    safe: enrichedInventory.filter((i) => i.stockStatus === "safe").length,
+    low: enrichedInventory.filter((i) => i.stockStatus === "low").length,
+    out: enrichedInventory.filter((i) => i.stockStatus === "out").length,
+  }
+
   const handleExportCsv = () => {
     if (!data) return
     if (tab === "sales") {
@@ -105,9 +137,19 @@ const ReportsPage = () => {
       toast.success("CSV Laporan Penjualan berhasil diunduh")
     } else {
       downloadCsv(
-        `laporan-inventaris-${new Date().toISOString().slice(0, 10)}.csv`,
-        ["Produk", "Varian", "SKU", "Stok Tersedia"],
-        data.inventory.map((i) => [i.product, i.variant, i.sku, i.available_stock])
+        `laporan-inventaris-${stockFilter}-${new Date().toISOString().slice(0, 10)}.csv`,
+        ["Produk", "Varian", "SKU", "Stok Tersedia", "Status Stok"],
+        filteredInventory.map((i) => [
+          i.product,
+          i.variant,
+          i.sku,
+          i.available_stock,
+          i.stockStatus === "out"
+            ? "Habis"
+            : i.stockStatus === "low"
+            ? "Menipis / Tidak Aman"
+            : "Aman",
+        ])
       )
       toast.success("CSV Laporan Inventaris berhasil diunduh")
     }
@@ -135,7 +177,9 @@ const ReportsPage = () => {
           <Input
             type="date"
             value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+              setStartDate(e.target.value)
+            }
           />
         </div>
         <div>
@@ -143,7 +187,9 @@ const ReportsPage = () => {
           <Input
             type="date"
             value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+              setEndDate(e.target.value)
+            }
           />
         </div>
         <Button variant="secondary" onClick={fetchReport} isLoading={loading}>
@@ -191,7 +237,7 @@ const ReportsPage = () => {
             <div className="text-xs text-ui-fg-subtle">Total Stok Tersedia</div>
             <div className="mt-1 text-lg font-bold">{s.totalStock} Unit</div>
             <div className="mt-1 text-xs text-ui-fg-subtle">
-              {s.lowStockCount} varian stok menipis (≤ 5)
+              {inventoryCounts.low} varian stok menipis (&le; {lowStockLimit})
             </div>
           </div>
         </div>
@@ -235,7 +281,7 @@ const ReportsPage = () => {
                       Tidak ada transaksi pada rentang tanggal ini.
                     </td>
                   </tr>
-                ) : (
+                                ) : (
                   data!.sales.map((row) => (
                     <tr key={row.id}>
                       <td className="p-3 font-medium">#{row.display_id}</td>
@@ -253,37 +299,114 @@ const ReportsPage = () => {
             </table>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b bg-ui-bg-subtle">
-                <tr>
-                  <th className="p-3">Produk</th>
-                  <th className="p-3">Varian</th>
-                  <th className="p-3">SKU</th>
-                  <th className="p-3 text-right">Stok Tersedia</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {(data?.inventory || []).length === 0 ? (
+          <div className="space-y-4">
+            {/* Bar Filter Stok Aman vs Menipis */}
+            <div className="flex flex-col gap-3 rounded-lg border bg-ui-bg-subtle p-4 md:flex-row md:items-center md:justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="small"
+                  variant={stockFilter === "all" ? "primary" : "secondary"}
+                  onClick={() => setStockFilter("all")}
+                >
+                  Semua ({inventoryCounts.all})
+                </Button>
+                <Button
+                  size="small"
+                  variant={stockFilter === "safe" ? "primary" : "secondary"}
+                  onClick={() => setStockFilter("safe")}
+                >
+                  Aman ({inventoryCounts.safe})
+                </Button>
+                <Button
+                  size="small"
+                  variant={stockFilter === "low" ? "primary" : "secondary"}
+                  onClick={() => setStockFilter("low")}
+                >
+                  Menipis / Tidak Aman ({inventoryCounts.low})
+                </Button>
+                <Button
+                  size="small"
+                  variant={stockFilter === "out" ? "primary" : "secondary"}
+                  onClick={() => setStockFilter("out")}
+                >
+                  Habis ({inventoryCounts.out})
+                </Button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-1.5 text-xs text-ui-fg-subtle">
+                  <span>Batas Menipis:</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={lowStockLimit}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                      setLowStockLimit(Math.max(1, Number(e.target.value) || 1))
+                    }
+                    className="w-16 rounded border bg-ui-bg-base px-2 py-1 text-xs text-ui-fg-base"
+                  />
+                </div>
+                <input
+                  type="search"
+                  placeholder="Cari produk / varian / SKU..."
+                  value={inventorySearch}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                    setInventorySearch(e.target.value)
+                  }
+                  className="rounded border bg-ui-bg-base px-3 py-1 text-xs text-ui-fg-base"
+                />
+              </div>
+            </div>
+
+            {/* Tabel Inventaris Terfilter */}
+            <div className="overflow-x-auto rounded-lg border">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b bg-ui-bg-subtle">
                   <tr>
-                    <td colSpan={4} className="p-4 text-center text-ui-fg-subtle">
-                      Belum ada data inventaris produk.
-                    </td>
+                    <th className="p-3">Produk</th>
+                    <th className="p-3">Varian</th>
+                    <th className="p-3">SKU</th>
+                    <th className="p-3 text-right">Stok Tersedia</th>
+                    <th className="p-3">Status Stok</th>
                   </tr>
-                ) : (
-                  data!.inventory.map((row, idx) => (
-                    <tr key={`${row.product}-${row.variant}-${idx}`}>
-                      <td className="p-3 font-medium">{row.product}</td>
-                      <td className="p-3">{row.variant}</td>
-                      <td className="p-3">{row.sku}</td>
-                      <td className="p-3 text-right font-semibold">
-                        {row.available_stock}
+                </thead>
+                <tbody className="divide-y">
+                  {filteredInventory.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="p-4 text-center text-ui-fg-subtle">
+                        Tidak ada produk pada kategori filter stok ini.
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    filteredInventory.map((row, idx) => (
+                      <tr key={`${row.product}-${row.variant}-${idx}`}>
+                        <td className="p-3 font-medium">{row.product}</td>
+                        <td className="p-3">{row.variant}</td>
+                        <td className="p-3 font-mono">{row.sku || "-"}</td>
+                        <td className="p-3 text-right font-semibold">
+                          {row.available_stock}
+                        </td>
+                        <td className="p-3">
+                          {row.stockStatus === "out" ? (
+                            <span className="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800">
+                              Habis (0)
+                            </span>
+                          ) : row.stockStatus === "low" ? (
+                            <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                              Menipis / Tidak Aman
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+                              Aman
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>
@@ -291,5 +414,8 @@ const ReportsPage = () => {
   )
 }
 
-export const config = defineRouteConfig({ label: "Reports & Analytics" })
+export const config = defineRouteConfig({
+  label: "Reports & Analytics",
+})
+
 export default ReportsPage

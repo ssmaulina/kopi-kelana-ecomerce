@@ -1,4 +1,3 @@
-
 import { Badge, Button, clx } from "@modules/common/components/ui"
 import { useEffect } from "react"
 
@@ -14,7 +13,7 @@ type AccountInfoProps = {
   clearState: () => void
   children?: React.ReactNode
   "data-testid"?: string
-  action?: string | ((formData: FormData) => void | Promise<unknown>)
+  action?: string | ((formData: FormData) => void | Promise<void>)
   onReset?: () => void
   formClassName?: string
   editable?: boolean
@@ -26,11 +25,11 @@ const SubmitButton = () => {
   return (
     <Button
       isLoading={pending}
-      className="w-full small:max-w-[140px]"
+      className="w-full small:max-w-[160px]"
       type="submit"
       data-testid="save-button"
     >
-      Save changes
+      Simpan Perubahan
     </Button>
   )
 }
@@ -41,7 +40,7 @@ const AccountInfo = ({
   isSuccess,
   isError,
   clearState,
-  errorMessage = "An error occurred, please try again",
+  errorMessage = "Terjadi kesalahan, silakan coba lagi",
   children,
   "data-testid": dataTestid,
   action,
@@ -63,13 +62,13 @@ const AccountInfo = ({
   }, [isSuccess, close])
 
   return (
-    <div className="text-small-regular" data-testid={dataTestid}>
+    <div className="text-small-regular relative" data-testid={dataTestid}>
       <div className="flex items-end justify-between">
         <div className="flex flex-col">
-          <span className="uppercase text-ui-fg-base">{label}</span>
-          <div className="flex items-center flex-1 basis-0 justify-end gap-x-4">
+          <span className="uppercase text-ui-fg-base font-medium">{label}</span>
+          <div className="flex items-center flex-1 basis-0 justify-start gap-x-4 mt-1">
             {typeof currentInfo === "string" ? (
-              <span className="font-semibold" data-testid="current-info">
+              <span className="font-semibold text-stone-900" data-testid="current-info">
                 {currentInfo}
               </span>
             ) : (
@@ -82,62 +81,44 @@ const AccountInfo = ({
           <div>
             <Button
               variant="secondary"
-              className="w-[100px] min-h-[25px] py-1"
+              className="w-[100px] min-h-[32px] py-1"
               onClick={handleToggle}
               type="button"
               data-testid="edit-button"
               data-active={state}
             >
-              {state ? "Cancel" : "Edit"}
+              {state ? "Batal" : "Ubah"}
             </Button>
           </div>
         )}
       </div>
 
       {/* Success state */}
-      <div
-        className={clx(
-          "transition-[max-height,opacity] duration-300 ease-in-out overflow-hidden",
-          {
-            "max-h-[1000px] opacity-100": isSuccess,
-            "max-h-0 opacity-0": !isSuccess,
-          }
-        )}
-        data-testid="success-message"
-      >
-        <Badge className="p-2 my-4" color="green">
-          <span>{label} updated succesfully</span>
-        </Badge>
-      </div>
+      {isSuccess && (
+        <div className="mt-3" data-testid="success-message">
+          <Badge className="p-2" color="green">
+            <span>{label} berhasil diperbarui</span>
+          </Badge>
+        </div>
+      )}
 
       {/* Error state */}
-      <div
-        className={clx(
-          "transition-[max-height,opacity] duration-300 ease-in-out overflow-hidden",
-          {
-            "max-h-[1000px] opacity-100": isError,
-            "max-h-0 opacity-0": !isError,
-          }
-        )}
-        data-testid="error-message"
-      >
-        <Badge className="p-2 my-4" color="red">
-          <span>{errorMessage}</span>
-        </Badge>
-      </div>
+      {isError && (
+        <div className="mt-3" data-testid="error-message">
+          <Badge className="p-2" color="red">
+            <span>{errorMessage}</span>
+          </Badge>
+        </div>
+      )}
 
-      {/* Edit form */}
-      {editable && (
-        <div
-          className={clx(
-            "transition-[max-height,opacity] duration-300 ease-in-out overflow-visible",
-            {
-              "max-h-[1000px] opacity-100": state,
-              "max-h-0 opacity-0": !state,
-            }
-          )}
-        >
-          <form action={action} onReset={onReset} className={clx("flex flex-col gap-y-2 py-4", formClassName)}>
+      {/* Edit form - hanya dirender saat state === true agar tidak menimpa tombol di bawahnya */}
+      {editable && state && (
+        <div className="pt-4">
+          <form
+            action={action}
+            onReset={onReset}
+            className={clx("flex flex-col gap-y-2", formClassName)}
+          >
             <div>{children}</div>
             <div className="flex items-center justify-end mt-2">
               <SubmitButton />

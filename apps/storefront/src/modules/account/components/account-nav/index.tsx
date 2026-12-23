@@ -63,6 +63,9 @@ const AccountNav = ({
   const initial = (customer?.first_name || customer?.email || "?")
     .charAt(0)
     .toUpperCase()
+  const avatarUrl =
+    ((customer?.metadata as Record<string, unknown>)?.avatar_url as string) ||
+    ""
 
   return (
     <div>
@@ -177,9 +180,19 @@ const AccountNav = ({
       <div className="hidden small:block" data-testid="account-nav">
         <div className="rounded-3xl border border-ui-border-base bg-white p-5">
           <div className="mb-4 flex items-center gap-x-3 border-b border-ui-border-base pb-5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-kelana-olive text-base font-bold text-white">
-              {initial}
-            </div>
+            {avatarUrl ? (
+              <div className="h-11 w-11 shrink-0 overflow-hidden rounded-full ring-1 ring-stone-200">
+                <img
+                  src={avatarUrl}
+                  alt={fullName}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+            ) : (
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-kelana-olive text-base font-bold text-white">
+                {initial}
+              </div>
+            )}
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-kelana-ink">
                 {fullName}

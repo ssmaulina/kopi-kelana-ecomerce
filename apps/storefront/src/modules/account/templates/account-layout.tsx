@@ -81,9 +81,12 @@ const AccountLayout: React.FC<AccountLayoutProps> = ({
   const fullName =
     [customer.first_name, customer.last_name].filter(Boolean).join(" ") ||
     "Member"
-  const initial = (customer.first_name || customer.email || "?")
+    const initial = (customer.first_name || customer.email || "?")
     .charAt(0)
     .toUpperCase()
+  const avatarUrl =
+    ((customer.metadata as Record<string, unknown>)?.avatar_url as string) ||
+    ""
 
   return (
     <div className="flex-1 py-6 small:py-10" data-testid="account-page">
@@ -93,9 +96,20 @@ const AccountLayout: React.FC<AccountLayoutProps> = ({
           <div className="pointer-events-none absolute -bottom-28 left-1/3 h-64 w-64 rounded-full bg-[#C9A24B]/20 blur-3xl" />
 
           <div className="relative flex flex-col gap-5 px-6 py-10 small:flex-row small:items-center small:gap-8 small:px-12 small:py-14">
-            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-kelana-ivory text-3xl font-bold text-kelana-olive-dark">
-              {initial}
-            </div>
+            {avatarUrl ? (
+              <div className="h-20 w-20 shrink-0 overflow-hidden rounded-full ring-2 ring-kelana-ivory/40 shadow-md">
+                <img
+                  src={avatarUrl}
+                  alt={fullName}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+            ) : (
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-kelana-ivory text-3xl font-bold text-kelana-olive-dark">
+                {initial}
+              </div>
+            )}
+
             <div className="min-w-0">
               <span className="text-xs font-semibold uppercase tracking-[0.3em] text-[#C9A24B]">
                 Akun member

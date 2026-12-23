@@ -1,12 +1,14 @@
 "use client"
 
-import { useActionState } from "react"
+import { useActionState, useState } from "react"
+import { useParams } from "next/navigation"
 import Input from "@modules/common/components/input"
 import { LOGIN_VIEW } from "@modules/account/templates/login-template"
 import ErrorMessage from "@modules/checkout/components/error-message"
 import { SubmitButton } from "@modules/checkout/components/submit-button"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import { signup } from "@lib/data/customer"
+import { sdk } from "@lib/config"
 
 type Props = {
   setCurrentView: (view: LOGIN_VIEW) => void
@@ -14,6 +16,53 @@ type Props = {
 
 const Register = ({ setCurrentView }: Props) => {
   const [message, formAction] = useActionState(signup, null)
+  const [googleLoading, setGoogleLoading] = useState(false)
+  const [googleError, setGoogleError] = useState<string | null>(null)
+  const { countryCode } = useParams() as { countryCode: string }
+  const currentCountry = countryCode || "id"
+
+  const registerWithGoogle = async () => {
+    try {
+      setGoogleLoading(true)
+      setGoogleError(null)
+
+      const callbackUrl = `${window.location.origin}/${currentCountry}/auth/google/callback`
+
+      const result = await sdk.auth.login("customer", "google", {
+        callbackUrl,
+      })
+
+      if (
+        typeof result === "object" &&
+        result !== null &&
+        ("mfa_required" in result || "verification_required" in result)
+      ) {
+        throw new Error("Akun memerlukan proses verifikasi tambahan.")
+      }
+
+      if (
+        typeof result === "object" &&
+        result !== null &&
+        "location" in result &&
+        typeof result.location === "string"
+      ) {
+        window.location.href = result.location
+        return
+      }
+
+      if (typeof result === "string") {
+        window.location.reload()
+        return
+      }
+
+      throw new Error("Autentikasi Google gagal.")
+    } catch (error) {
+      setGoogleError(
+        error instanceof Error ? error.message : "Gagal mendaftar dengan Google."
+      )
+      setGoogleLoading(false)
+    }
+  }
 
   return (
     <div
@@ -48,7 +97,6 @@ const Register = ({ setCurrentView }: Props) => {
             <Input
               label="Nama belakang"
               name="last_name"
-              required
               autoComplete="family-name"
               data-testid="last-name-input"
             />
@@ -88,24 +136,43 @@ const Register = ({ setCurrentView }: Props) => {
         >
           Daftar
         </SubmitButton>
-        <span className="text-center text-ui-fg-subtle text-small-regular mt-4">
-          Dengan mendaftar, kamu menyetujui{" "}
-          <LocalizedClientLink
-            href="/content/privacy-policy"
-            className="underline"
-          >
-            Kebijakan Privasi
-          </LocalizedClientLink>{" "}
-          dan{" "}
-          <LocalizedClientLink
-            href="/content/terms-of-use"
-            className="underline"
-          >
-            Ketentuan Penggunaan
-          </LocalizedClientLink>{" "}
-          Kopi Kelana.
-        </span>
       </form>
+
+      <div className="my-5 flex w-full items-center gap-3">
+        <div className="h-px flex-1 bg-ui-border-base" />
+        <span className="text-small-regular text-ui-fg-subtle">atau</span>
+        <div className="h-px flex-1 bg-ui-border-base" />
+      </div>
+
+      <button
+        type="button"
+        onClick={registerWithGoogle}
+        disabled={googleLoading}
+        className="w-full rounded-full border border-ui-border-base py-3 text-small-regular font-medium hover:bg-ui-bg-subtle disabled:opacity-50"
+      >
+        {googleLoading ? "Menghubungkan..." : "Daftar dengan Google"}
+      </button>
+
+      <ErrorMessage error={googleError} />
+
+      <span className="text-center text-ui-fg-subtle text-small-regular mt-4">
+        Dengan mendaftar, kamu menyetujui{" "}
+        <LocalizedClientLink
+          href="/content/privacy-policy"
+          className="underline"
+        >
+          Kebijakan Privasi
+        </LocalizedClientLink>{" "}
+        dan{" "}
+        <LocalizedClientLink
+          href="/content/terms-of-use"
+          className="underline"
+        >
+          Ketentuan Penggunaan
+        </LocalizedClientLink>{" "}
+        Kopi Kelana.
+      </span>
+
       <span className="text-center text-ui-fg-subtle text-small-regular mt-6">
         Sudah jadi member?{" "}
         <button

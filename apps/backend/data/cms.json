@@ -23,8 +23,7 @@
     "flash_sale": {
       "label": "Flash Sale",
       "product_ids": [
-        "prod_01M63CR53NWGG2E3X8HAMVCP4S",
-        "prod_01M65QK2GN9TMWF6W9SQBKZAK5"
+        "prod_01M5EPQXZCBXH5HTTQJNDDA0E6"
       ]
     },
     "hot_sale": {
@@ -36,8 +35,8 @@
     "top_pick": {
       "label": "Top Pick",
       "product_ids": [
-        "prod_01M5EPQXZCBXH5HTTQJNDDA0E6",
-        "prod_01M63CR53NWGG2E3X8HAMVCP4S"
+        "prod_01M63CR53NWGG2E3X8HAMVCP4S",
+        "prod_01M65QK2GN9TMWF6W9SQBKZAK5"
       ]
     }
   },

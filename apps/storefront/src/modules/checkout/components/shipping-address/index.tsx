@@ -76,19 +76,28 @@ const ShippingAddress = ({
     }
   }
 
-  const [initialized, setInitialized] = useState(false)
+    const [initialized, setInitialized] = useState(false)
 
   useEffect(() => {
-    // Ensure cart is not null and has a shipping_address before setting form data
-    if (cart && cart.shipping_address && !initialized) {
-      setFormAddress(cart?.shipping_address, cart?.email)
-      setInitialized(true)
+    if (!initialized && cart) {
+      if (cart.shipping_address && cart.shipping_address.address_1) {
+        setFormAddress(cart.shipping_address, cart.email || customer?.email)
+        setInitialized(true)
+      } else if (addressesInRegion && addressesInRegion.length > 0) {
+        const defaultAddr =
+          addressesInRegion.find((a) => a.is_default_shipping) ||
+          addressesInRegion[0]
+        setFormAddress(
+          defaultAddr as unknown as HttpTypes.StoreCartAddress,
+          cart.email || customer?.email
+        )
+        setInitialized(true)
+      } else if (customer?.email && !cart.email) {
+        setFormAddress(undefined, customer.email)
+        setInitialized(true)
+      }
     }
-
-    if (cart && !cart.email && customer?.email) {
-      setFormAddress(undefined, customer.email)
-    }
-  }, [cart?.id, customer?.email, initialized])
+  }, [cart, addressesInRegion, customer?.email, initialized])
 
   const handleChange = (
     e: React.ChangeEvent<
@@ -130,12 +139,11 @@ const ShippingAddress = ({
           data-testid="shipping-first-name-input"
         />
         <Input
-          label="Nama belakang"
+          label="Nama belakang (opsional)"
           name="shipping_address.last_name"
           autoComplete="family-name"
           value={formData["shipping_address.last_name"]}
           onChange={handleChange}
-          required
           data-testid="shipping-last-name-input"
         />
         <Input

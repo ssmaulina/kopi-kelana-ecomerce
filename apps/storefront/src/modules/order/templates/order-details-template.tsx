@@ -13,6 +13,7 @@ import ReturnRequestModal from "@modules/order/components/return-request-modal"
 import ProductReviewModal from "@modules/order/components/product-review-modal"
 import { getOrderStatusIndonesian } from "@lib/util/order-status"
 import { convertToLocale } from "@lib/util/money"
+import { useRouter } from "next/navigation"
 import React, { useState, useEffect } from "react"
 
 type OrderDetailsTemplateProps = {
@@ -22,6 +23,7 @@ type OrderDetailsTemplateProps = {
 const OrderDetailsTemplate: React.FC<OrderDetailsTemplateProps> = ({
   order,
 }) => {
+  const router = useRouter()
   const [returnModalOpen, setReturnModalOpen] = useState(false)
   const [reviewItem, setReviewItem] = useState<HttpTypes.StoreOrderLineItem | null>(null)
   const [returnRequests, setReturnRequests] = useState<Record<string, unknown>[]>([])
@@ -52,71 +54,98 @@ const OrderDetailsTemplate: React.FC<OrderDetailsTemplateProps> = ({
       .finally(() => setLoadingRequests(false))
 
     // Fetch customer and check reviews for each item
-    fetch(`${backendUrl}/store/customers/me`, {
-      headers: {
-        "x-publishable-api-key": publishableKey,
+        // Cek ulasan yang sudah pernah dikirim berdasarkan customer_id / email order & cache lokal
+    const custId = order.customer_id
+    const custEmail = order.email
+    const items = order.items || []
+
+    items.forEach(async (item: HttpTypes.StoreOrderLineItem) => {
+      const variant = item.variant as Record<string, unknown> | undefined
+      const product = item.product as Record<string, unknown> | undefined
+      const pId = item.product_id || (variant?.product_id as string) || (product?.id as string)
+      if (!pId) return
+
+      // 1. Cek cache lokal untuk order & produk ini
+      try {
+        const localKey = `reviewed_${order.id}_${pId}`
+        const cached = window.localStorage.getItem(localKey)
+        if (cached) {
+          setReviewedProductIds((prev) => ({
+            ...prev,
+            [pId]: JSON.parse(cached),
+          }))
+        }
+      } catch {}
+
+      // 2. Cek langsung ke API reviews produk menggunakan customer_id / email dari order
+      try {
+        const rRes = await fetch(`${backendUrl}/store/products/${pId}/reviews`, {
+          headers: { "x-publishable-api-key": publishableKey },
+        })
+        const rData = await rRes.json()
+        const matchedReview = (rData.reviews || []).find(
+          (r: { customer_id?: string; customer_email?: string; order_id?: string }) =>
+            (custId && r.customer_id === custId) ||
+            (custEmail && r.customer_email?.toLowerCase() === custEmail.toLowerCase()) ||
+            (order.id && r.order_id === order.id)
+        )
+        if (matchedReview) {
+          const detail = { rating: matchedReview.rating, comment: matchedReview.comment }
+          setReviewedProductIds((prev) => ({
+            ...prev,
+            [pId]: detail,
+          }))
+          try {
+            window.localStorage.setItem(`reviewed_${order.id}_${pId}`, JSON.stringify(detail))
+          } catch {}
+        }
+      } catch (e) {
+        console.error(e)
       }
     })
-      .then((res) => res.json())
-      .then((data: { customer?: { id: string; email?: string } }) => {
-        if (data && data.customer) {
-          const custId = data.customer.id
-          const custEmail = data.customer.email
-          const items = order.items || []
-          items.forEach(async (item: HttpTypes.StoreOrderLineItem) => {
-            const variant = item.variant as Record<string, unknown> | undefined
-            const product = item.product as Record<string, unknown> | undefined
-            const pId = item.product_id || (variant?.product_id as string) || (product?.id as string)
-            if (!pId) return
-            try {
-              const rRes = await fetch(`${backendUrl}/store/products/${pId}/reviews`, {
-                headers: { "x-publishable-api-key": publishableKey }
-              })
-              const rData = await rRes.json()
-              const matchedReview = (rData.reviews || []).find(
-                (r: { customer_id?: string; customer_email?: string }) => r.customer_id === custId || r.customer_email === custEmail
-              )
-              if (matchedReview) {
-                setReviewedProductIds((prev) => ({
-                  ...prev,
-                  [pId]: { rating: matchedReview.rating, comment: matchedReview.comment }
-                }))
-              }
-            } catch (e) {
-              console.error(e)
-            }
-          })
-        }
-      })
-      .catch((err) => console.error(err))
-  }, [order.id, order.items])
+  }, [order.id, order.items, order.customer_id, order.email])
 
   const statusIndonesian = getOrderStatusIndonesian(order)
 
-  const getInvoiceUrl = (ord: HttpTypes.StoreOrder): string | undefined => {
+    const getInvoiceUrl = (ord: HttpTypes.StoreOrder): string | undefined => {
     const metadata = ord.metadata as Record<string, unknown> | undefined
-    if (
-      metadata?.xendit_invoice_url &&
-      typeof metadata.xendit_invoice_url === "string" &&
-      metadata.xendit_invoice_url.startsWith("http")
-    ) {
-      return metadata.xendit_invoice_url
+    const metaUrl =
+      (metadata?.xendit_invoice_url as string) ||
+      (metadata?.invoice_url as string) ||
+      (metadata?.payment_url as string)
+    if (metaUrl && typeof metaUrl === "string" && metaUrl.startsWith("http")) {
+      return metaUrl
     }
+
     const paymentCollections = (ord.payment_collections as Record<string, unknown>[] | undefined) || []
     for (const pc of paymentCollections) {
-      const sessions = [...((pc.payment_sessions as Record<string, unknown>[]) || []), ...((pc.payments as Record<string, unknown>[]) || [])]
+      const sessions = [
+        ...((pc.payment_sessions as Record<string, unknown>[]) || []),
+        ...((pc.payments as Record<string, unknown>[]) || []),
+      ]
       for (const item of sessions) {
-        if ((item.provider_id as string)?.startsWith("pp_xendit")) {
-          const data = item.data as Record<string, unknown> | undefined
-          const url = (data?.invoice_url as string) || (item.invoice_url as string)
-          if (url && typeof url === "string" && url.startsWith("http")) {
-            return url
-          }
-        }
-      }
-      for (const item of sessions) {
-        const data = item.data as Record<string, unknown> | undefined
-        const url = (data?.invoice_url as string) || (item.invoice_url as string)
+        const raw = (item?.data as Record<string, unknown>) || {}
+        const nested1 = raw?.data && typeof raw.data === "object" ? (raw.data as Record<string, unknown>) : {}
+        const nested2 = nested1?.data && typeof nested1.data === "object" ? (nested1.data as Record<string, unknown>) : {}
+
+        const url =
+          (raw.invoice_url as string) ||
+          (raw.invoiceUrl as string) ||
+          (raw.checkout_url as string) ||
+          (raw.payment_link as string) ||
+          (nested1.invoice_url as string) ||
+          (nested1.invoiceUrl as string) ||
+          (nested1.checkout_url as string) ||
+          (nested1.payment_link as string) ||
+          (nested2.invoice_url as string) ||
+          (nested2.invoiceUrl as string) ||
+          (nested2.checkout_url as string) ||
+          (nested2.payment_link as string) ||
+          (item.invoice_url as string) ||
+          (item.invoiceUrl as string) ||
+          (item.checkout_url as string) ||
+          (item.payment_link as string)
+
         if (url && typeof url === "string" && url.startsWith("http")) {
           return url
         }
@@ -126,22 +155,45 @@ const OrderDetailsTemplate: React.FC<OrderDetailsTemplateProps> = ({
   }
 
   const invoiceUrl = getInvoiceUrl(order)
+  const metadata = (order.metadata as Record<string, unknown> | undefined) || {}
 
-  // Exact 3-stage status logic rules:
-  const isCanceled = order.status === "canceled" || (order.status as string)?.toLowerCase() === "canceled"
+  // Cek menyeluruh apakah pesanan dibatalkan
+  const statusLower = ((order.status as string) || "").toLowerCase()
+  const metaStatusLower = ((metadata.status as string) || "").toLowerCase()
+  const isCanceled =
+    Boolean((order as unknown as Record<string, unknown>).canceled_at) ||
+    statusLower === "canceled" ||
+    statusLower === "cancelled" ||
+    statusLower === "dibatalkan" ||
+    metaStatusLower === "canceled" ||
+    metaStatusLower === "cancelled" ||
+    metaStatusLower === "dibatalkan" ||
+    statusIndonesian.toLowerCase().includes("batal")
 
   const fulfillments = (order.fulfillments as Record<string, unknown>[] | undefined) || []
   const isDeliveredOrCompleted =
-    order.status === "completed" ||
-    order.status === "SELESAI" ||
-    (order.status as string)?.toLowerCase() === "completed" ||
-    order.fulfillment_status === "delivered" ||
+    statusLower === "completed" ||
+    statusLower === "selesai" ||
     (order.fulfillment_status as string)?.toLowerCase() === "delivered" ||
     fulfillments.some((f: Record<string, unknown>) => f.delivered_at !== null && f.delivered_at !== undefined)
 
   const paymentCollections = (order.payment_collections as Record<string, unknown>[] | undefined) || []
+  const isCodOrder = paymentCollections.some((pc: Record<string, unknown>) => {
+    const sessions = [
+      ...((pc.payment_sessions as Record<string, unknown>[]) || []),
+      ...((pc.payments as Record<string, unknown>[]) || []),
+    ]
+    return sessions.some((s: Record<string, unknown>) => {
+      const pid = ((s.provider_id as string) || "").toLowerCase()
+      return pid.includes("system_default") || pid.includes("cod") || pid.includes("manual")
+    })
+  })
+
   const hasCapturedOrAuthorizedSession = paymentCollections.some((pc: Record<string, unknown>) => {
-    const sessions = [...((pc.payment_sessions as Record<string, unknown>[]) || []), ...((pc.payments as Record<string, unknown>[]) || [])]
+    const sessions = [
+      ...((pc.payment_sessions as Record<string, unknown>[]) || []),
+      ...((pc.payments as Record<string, unknown>[]) || []),
+    ]
     return sessions.some((s: Record<string, unknown>) => {
       const data = s.data as Record<string, unknown> | undefined
       const st = ((s.status as string) || (data?.status as string) || "").toLowerCase()
@@ -155,17 +207,14 @@ const OrderDetailsTemplate: React.FC<OrderDetailsTemplateProps> = ({
   const firstPaymentData = firstPayment?.data as Record<string, unknown> | undefined
   const paymentStatus = (order.payment_status as string) || (firstPayment?.status as string)
 
-  const metadata = (order.metadata as Record<string, unknown> | undefined) || {}
   const isPaid =
-    paymentStatus === "captured" ||
-    paymentStatus === "authorized" ||
-    paymentStatus === "paid" ||
+    statusIndonesian === "Diproses" ||
+    statusIndonesian === "Dikirim" ||
+    statusIndonesian === "Selesai" ||
     paymentStatus?.toLowerCase() === "captured" ||
     paymentStatus?.toLowerCase() === "authorized" ||
     paymentStatus?.toLowerCase() === "paid" ||
     isDeliveredOrCompleted ||
-    order.fulfillment_status === "shipped" ||
-    order.fulfillment_status === "fulfilled" ||
     order.fulfillment_status?.toLowerCase() === "shipped" ||
     order.fulfillment_status?.toLowerCase() === "fulfilled" ||
     metadata.xendit_payment_status === "PAID" ||
@@ -173,14 +222,14 @@ const OrderDetailsTemplate: React.FC<OrderDetailsTemplateProps> = ({
     firstPaymentData?.status === "SETTLED" ||
     hasCapturedOrAuthorizedSession
 
-  // Stage 1: Belum Lunas (!isPaid && !isCanceled)
-  const isUnpaid = !isPaid && !isCanceled
+  // Stage 1: Belum Lunas (!isPaid && !isCanceled && !isCodOrder)
+  const isUnpaid = !isPaid && !isCanceled && !isCodOrder
 
-  // Stage 2: Sudah Lunas / Sedang Dikirim (isPaid && !isDeliveredOrCompleted && !isCanceled)
+  // Stage 2: Sudah Lunas / Sedang Dikirim
   const _isPaidButNotDelivered = isPaid && !isDeliveredOrCompleted && !isCanceled
   void _isPaidButNotDelivered
 
-  // Stage 3: Sudah Diterima / Selesai (isDeliveredOrCompleted && !isCanceled)
+  // Stage 3: Sudah Diterima / Selesai
   const isDeliveredCompleted = isDeliveredOrCompleted && !isCanceled
 
   const latestReturnRequest = (returnRequests[0] || metadata.return_request) as Record<string, unknown> | undefined
@@ -270,25 +319,28 @@ const OrderDetailsTemplate: React.FC<OrderDetailsTemplateProps> = ({
         </LocalizedClientLink>
       </div>
 
-      {/* Stage 1: Belum Lunas (!isPaid && !isCanceled) -> Tampilkan Xendit Payment Banner */}
-      {isUnpaid && invoiceUrl && (
+            {/* Stage 1: Belum Lunas (!isPaid && !isCanceled) -> Tampilkan Xendit Payment Banner */}
+      {isUnpaid && (
         <div className="rounded-2xl border border-amber-900/40 bg-amber-50/70 p-6 flex flex-col small:flex-row items-center justify-between gap-4 shadow-sm" data-testid="xendit-continue-payment-banner">
           <div>
             <p className="font-bold text-amber-900 text-base">Menunggu Pembayaran Xendit</p>
-            <p className="text-sm text-stone-600 mt-0.5">Pesanan Anda belum dibayar. Silakan lanjutkan pembayaran.</p>
+            <p className="text-sm text-stone-600 mt-0.5">
+              {invoiceUrl
+                ? "Pesanan Anda belum dibayar. Silakan lanjutkan pembayaran melalui Xendit."
+                : "Pesanan Anda menunggu pembayaran. Silakan hubungi admin atau gunakan tautan invoice Xendit dari email Anda."}
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              if (invoiceUrl) {
-                window.location.href = invoiceUrl
-              }
-            }}
-            className="rounded-xl bg-amber-900 px-6 py-3 text-sm font-semibold text-white hover:bg-amber-950 shrink-0 transition-colors text-center cursor-pointer shadow-sm"
-            data-testid="xendit-continue-payment-link"
-          >
-            Lanjutkan Pembayaran Xendit
-          </button>
+          {invoiceUrl && (
+            <a
+              href={invoiceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-xl bg-amber-900 px-6 py-3 text-sm font-semibold text-white hover:bg-amber-950 shrink-0 transition-colors text-center cursor-pointer shadow-sm"
+              data-testid="xendit-continue-payment-link"
+            >
+              Lanjutkan Pembayaran Xendit
+            </a>
+          )}
         </div>
       )}
 
@@ -476,8 +528,8 @@ const OrderDetailsTemplate: React.FC<OrderDetailsTemplateProps> = ({
         <div className="border-t border-stone-100 pt-6">
           <OrderSummary order={order} />
         </div>
-        <div className="border-t border-stone-100 pt-6">
-          <PaymentDetails order={order} />
+                <div className="border-t border-stone-100 pt-6">
+          <PaymentDetails order={order} isPaid={isPaid} />
         </div>
         <div className="border-t border-stone-100 pt-6">
           <Help />
@@ -490,16 +542,32 @@ const OrderDetailsTemplate: React.FC<OrderDetailsTemplateProps> = ({
         close={() => setReturnModalOpen(false)}
       />
 
-      {reviewItem && (
+            {reviewItem && (
         <ProductReviewModal
           item={reviewItem}
           isOpen={!!reviewItem}
           close={() => setReviewItem(null)}
           onReviewSuccess={(productId, reviewDetails) => {
-            setReviewedProductIds((prev) => ({
-              ...prev,
-              [productId]: reviewDetails,
-            }))
+            const variant = reviewItem.variant as Record<string, unknown> | undefined
+            const product = reviewItem.product as Record<string, unknown> | undefined
+            const resolvedId =
+              productId ||
+              reviewItem.product_id ||
+              (variant?.product_id as string) ||
+              (product?.id as string)
+
+            if (resolvedId) {
+              setReviewedProductIds((prev) => ({
+                ...prev,
+                [resolvedId]: reviewDetails,
+              }))
+              try {
+                window.localStorage.setItem(
+                  `reviewed_${order.id}_${resolvedId}`,
+                  JSON.stringify(reviewDetails)
+                )
+              } catch {}
+            }
           }}
         />
       )}

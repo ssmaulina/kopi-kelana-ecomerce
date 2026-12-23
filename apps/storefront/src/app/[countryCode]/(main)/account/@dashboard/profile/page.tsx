@@ -7,6 +7,8 @@ import ProfileName from "@modules/account/components/profile-name"
 import { notFound } from "next/navigation"
 import { listRegions } from "@lib/data/regions"
 import { retrieveCustomer } from "@lib/data/customer"
+import ProfileBankAccount from "@modules/account/components/profile-bank"
+import ProfileAvatar from "@modules/account/components/profile-avatar"
 
 export const metadata: Metadata = {
   title: "Profile",
@@ -23,20 +25,25 @@ export default async function Profile() {
 
   return (
     <div className="w-full" data-testid="profile-page-wrapper">
-      <div className="mb-8 flex flex-col gap-y-4">
-        <h1 className="text-2xl-semi">Profile</h1>
-        <p className="text-base-regular">
-          View and update your profile information, including your name, email,
-          and phone number. You can also update your billing address, or change
-          your password.
+      <div className="mb-8 flex flex-col gap-y-3">
+        <h1 className="text-2xl-semi text-stone-900">Profil Saya</h1>
+        <p className="text-base-regular text-stone-600">
+          Lihat dan perbarui informasi profil Anda, termasuk nama, email, nomor
+          telepon, rekening bank/e-wallet untuk pengembalian dana, serta alamat
+          tagihan.
         </p>
       </div>
+      
       <div className="flex flex-col gap-y-8 w-full">
+        <ProfileAvatar customer={customer} />
+        <Divider />
         <ProfileName customer={customer} />
         <Divider />
         <ProfileEmail customer={customer} />
         <Divider />
         <ProfilePhone customer={customer} />
+        <Divider />
+        <ProfileBankAccount customer={customer} />
         <Divider />
         {/* <ProfilePassword customer={customer} />
         <Divider /> */}

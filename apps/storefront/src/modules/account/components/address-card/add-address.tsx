@@ -61,7 +61,7 @@ const AddAddress = ({
           <Heading className="mb-2">Add address</Heading>
         </Modal.Title>
         <form action={formAction}>
-          <Modal.Body>
+                    <Modal.Body>
             <div className="flex flex-col gap-y-2">
               <div className="grid grid-cols-2 gap-x-2">
                 <Input
@@ -72,9 +72,8 @@ const AddAddress = ({
                   data-testid="first-name-input"
                 />
                 <Input
-                  label="Last name"
+                  label="Last name (opsional)"
                   name="last_name"
-                  required
                   autoComplete="family-name"
                   data-testid="last-name-input"
                 />
@@ -112,6 +111,15 @@ const AddAddress = ({
                 autoComplete="phone"
                 data-testid="phone-input"
               />
+              <label className="flex items-center gap-2 mt-2 cursor-pointer select-none text-small-regular text-ui-fg-base">
+                <input
+                  type="checkbox"
+                  name="is_default_shipping"
+                  className="h-4 w-4 rounded border-ui-border-base accent-amber-900"
+                  data-testid="default-shipping-checkbox"
+                />
+                <span>Jadikan sebagai Alamat Utama</span>
+              </label>
             </div>
             {formState.error && (
               <div

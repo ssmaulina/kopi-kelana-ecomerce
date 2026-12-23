@@ -92,8 +92,8 @@ export async function signup(
   const customerForm = {
     email: formData.get("email") as string,
     first_name: formData.get("first_name") as string,
-    last_name: formData.get("last_name") as string,
-    phone: formData.get("phone") as string,
+    last_name: (formData.get("last_name") as string)?.trim() || "",
+    phone: (formData.get("phone") as string)?.trim() || "",
   }
 
   try {
@@ -283,7 +283,11 @@ export const addCustomerAddress = async (
   formData: FormData
 ): Promise<{ success: boolean; error: string | null }> => {
   const isDefaultBilling = (currentState.isDefaultBilling as boolean) || false
-  const isDefaultShipping = (currentState.isDefaultShipping as boolean) || false
+  const isDefaultShipping =
+    formData.get("is_default_shipping") === "on" ||
+    formData.get("is_default_shipping") === "true" ||
+    (currentState.isDefaultShipping as boolean) ||
+    false
   const destId = formData.get("destination_id") as string
 
   const address = {
@@ -337,7 +341,6 @@ export const deleteCustomerAddress = async (
     })
 }
 
-
 export const updateCustomerAddress = async (
   currentState: Record<string, unknown>,
   formData: FormData
@@ -352,7 +355,7 @@ export const updateCustomerAddress = async (
   const destId = formData.get("destination_id") as string
   const address = {
     first_name: formData.get("first_name") as string,
-    last_name: formData.get("last_name") as string,
+    last_name: (formData.get("last_name") as string)?.trim() || "",
     company: formData.get("company") as string,
     address_1: formData.get("address_1") as string,
     address_2: formData.get("address_2") as string,
@@ -360,6 +363,9 @@ export const updateCustomerAddress = async (
     postal_code: formData.get("postal_code") as string,
     province: formData.get("province") as string,
     country_code: formData.get("country_code") as string,
+    is_default_shipping:
+      formData.get("is_default_shipping") === "on" ||
+      formData.get("is_default_shipping") === "true",
     metadata: destId ? { destination_id: destId, subdistrict_id: destId } : undefined,
   } as HttpTypes.StoreUpdateCustomerAddress
 
@@ -375,6 +381,25 @@ export const updateCustomerAddress = async (
 
   return sdk.store.customer
     .updateAddress(addressId, address, {}, headers)
+    .then(async () => {
+      const customerCacheTag = await getCacheTag("customers")
+      revalidateTag(customerCacheTag)
+      return { success: true, error: null }
+    })
+    .catch((err) => {
+      return { success: false, error: err.toString() }
+    })
+}
+
+export const setDefaultCustomerAddress = async (
+  addressId: string
+): Promise<{ success: boolean; error: string | null }> => {
+  const headers = {
+    ...(await getAuthHeaders()),
+  }
+
+  return sdk.store.customer
+    .updateAddress(addressId, { is_default_shipping: true }, {}, headers)
     .then(async () => {
       const customerCacheTag = await getCacheTag("customers")
       revalidateTag(customerCacheTag)

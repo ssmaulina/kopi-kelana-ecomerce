@@ -1,27 +1,22 @@
 [
   {
-    "id": "fs_1797476675262",
-    "title": "FLASH SALE AKHIR TAHUNN",
-    "description": "PROMO KHUSUS AKHIR TAHUN",
-    "discountPercentage": 10,
-    "startsAt": "2026-12-17T10:03",
-    "expiresAt": "2026-12-18T10:03",
+    "id": "fs_1797914956273",
+    "title": "FLASH SALE TAHUN BARU",
+    "description": "Promo Khusus Akhir Tahun!!!",
+    "discountPercentage": 15,
+    "startsAt": "2026-12-22T11:48",
+    "expiresAt": "2026-12-24T11:48",
     "is_active": true,
     "productIds": [
-      "prod_01M63CR53NWGG2E3X8HAMVCP4S",
-      "prod_01M5EPQXZCBXH5HTTQJNDDA0E6"
+      "prod_01M63CR53NWGG2E3X8HAMVCP4S"
     ],
     "items": [
       {
         "product_id": "prod_01M63CR53NWGG2E3X8HAMVCP4S",
         "discount_type": "percentage",
-        "discount_value": 10
-      },
-      {
-        "product_id": "prod_01M5EPQXZCBXH5HTTQJNDDA0E6",
-        "discount_type": "percentage",
-        "discount_value": 10
+        "discount_value": 15
       }
-    ]
+    ],
+    "price_list_id": "plist_01MAEADX5EXFN7ZCEH127X2BWR"
   }
 ]
